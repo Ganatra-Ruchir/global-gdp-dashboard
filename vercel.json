@@ -17,5 +17,7 @@
         }
       ]
     }
-  ]
+  ],
+  "buildCommand": "mkdir -p site-output && cp index.html legal.html analytics.css data.js analytics-core.js app.js site-output/",
+  "outputDirectory": "site-output"
 }
