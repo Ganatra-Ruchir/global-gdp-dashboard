@@ -55,7 +55,7 @@ jobs:
                       const j=await r.json();return r.ok&&Number.isFinite(j[1]?.[0]?.value);
                     });
                     assert(direct,'Live World Bank API failed');
-                    await page.waitForFunction(()=>document.querySelector('#wdi-map')?.data?.some(t=>t.type==='choropleth'),{},{timeout:30000});
+                    await page.waitForFunction(()=>document.querySelector('#wdi-map')?.data?.some(t=>t.type==='scattergeo'&&t.lat?.length>0),{},{timeout:30000});
                     await page.locator('#world-country').selectOption('IND');
                     await page.locator('#world-compare').selectOption('USA');
                     assert((await page.locator('#world-title').innerText()).includes('India'),'Country selection failed');
@@ -88,7 +88,7 @@ jobs:
                     await page.locator('#education-map-state').selectOption('Gujarat');
                     await page.locator('#education-map-metric').selectOption('dropout');
                     assert((await page.locator('#education-map-detail').innerText()).includes('Gujarat'),'Education selection failed');
-                    await page.waitForFunction(()=>document.querySelector('#education-map')?.data?.some(t=>t.type==='choropleth'&&t.locations?.length===36),{},{timeout:30000});
+                    await page.waitForFunction(()=>document.querySelectorAll('#education-map.legal-state-grid button').length===36,{},{timeout:30000});
                     await page.locator('#education-map-compare').selectOption('Kerala');
                     assert((await page.locator('#geo-state-compare').innerText()).includes('KERALA'),'State comparison failed');
                   }
@@ -101,6 +101,18 @@ jobs:
                   assert(metrics.domMs<5000,'DOM load exceeded 5-second smoke-test budget');
                   assert(metrics.width<=metrics.viewport+2,'Horizontal page overflow');
                   assert.equal(errors.length,0,'Uncaught page errors: '+errors.join('; '));
+                  const legalLink=page.locator('.legal-links a[href="./legal.html"]');
+                  assert.equal(await legalLink.count(),1,'Legal footer link missing');
+                  const legal=await page.goto(new URL('legal.html',url).href,{waitUntil:'domcontentloaded',timeout:30000});
+                  assert(legal.ok(),'Legal page HTTP '+legal.status());
+                  for(const id of ['terms','privacy','disclaimer','sources','methodology','copyright','accessibility','corrections','versions']){
+                    assert.equal(await page.locator('section#'+id).count(),1,'Missing legal section: '+id);
+                  }
+                  assert.equal(legal.headers()['x-content-type-options'],'nosniff','Missing security header');
+                  assert.equal(legal.headers()['referrer-policy'],'strict-origin-when-cross-origin','Missing referrer policy');
+                  assert(legal.headers()['permissions-policy']?.includes('geolocation=()'),'Missing permissions policy');
+                  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Legal page overflow');
+                  assert.equal(errors.length,0,'Legal page JS error');
                 }catch(e){failures.push(name+' '+viewport.width+': '+e.message);console.error(failures.at(-1));}
                 finally{await page.close();}
               }
