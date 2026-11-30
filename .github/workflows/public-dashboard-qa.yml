@@ -55,6 +55,18 @@ jobs:
                       const j=await r.json();return r.ok&&Number.isFinite(j[1]?.[0]?.value);
                     });
                     assert(direct,'Live World Bank API failed');
+                    await page.waitForFunction(()=>document.querySelector('#wdi-map')?.data?.some(t=>t.type==='choropleth'),{},{timeout:30000});
+                    await page.locator('#world-country').selectOption('IND');
+                    await page.locator('#world-compare').selectOption('USA');
+                    assert((await page.locator('#world-title').innerText()).includes('India'),'Country selection failed');
+                    await page.locator('#world-mode').click();
+                    await page.waitForFunction(()=>document.querySelector('#wdi-map')?._fullLayout?.geo?.projection?.type==='natural earth',{},{timeout:15000});
+                    await page.locator('#world-mode').click();
+                    await page.locator('#world-rotate').click();
+                    await page.waitForFunction(()=>document.querySelector('#world-rotate')?.getAttribute('aria-pressed')==='true');
+                    await page.locator('#world-rotate').click();
+                    await page.locator('#world-year-range').evaluate(e=>{e.value=2024;e.dispatchEvent(new Event('change',{bubbles:true}));});
+                    await page.waitForFunction(()=>document.querySelector('#wdi-status')?.textContent.includes('2024')&&document.querySelector('#wdi-status')?.textContent.includes('numeric observations'),{},{timeout:45000});
                   }
                   if(name==='AQI'){
                     assert((await page.locator('#cpcb-kpis').innerText()).includes('699/699'),'Full date coverage mismatch');
@@ -62,11 +74,23 @@ jobs:
                     await page.locator('#cpcb-to').fill('2026-11-30');await page.locator('#cpcb-to').dispatchEvent('change');
                     assert((await page.locator('#cpcb-kpis').innerText()).includes('334/334'),'AQI snapshot coverage mismatch');
                     await page.locator('#station-select').selectOption({index:2});
+                    await page.locator('#station-filter').selectOption('verypoor');
+                    assert((await page.locator('#station-map-count').innerText()).includes('with matched station AQI'),'Station filtering failed');
+                    await page.locator('#station-layer').click();
+                    assert.equal(await page.locator('#station-layer').getAttribute('aria-pressed'),'true');
+                    await page.locator('#air-day').evaluate(e=>{e.value=0;e.dispatchEvent(new Event('input',{bubbles:true}));});
+                    assert((await page.locator('#air-day-label').innerText()).includes('2025-01-01'),'AQI history slider failed');
+                    await page.locator('#air-play').click();
+                    await page.waitForFunction(()=>Number(document.querySelector('#air-day')?.value)>0,{},{timeout:10000});
+                    await page.locator('#air-play').click();
                   }
                   if(name==='Education'){
                     await page.locator('#education-map-state').selectOption('Gujarat');
                     await page.locator('#education-map-metric').selectOption('dropout');
                     assert((await page.locator('#education-map-detail').innerText()).includes('Gujarat'),'Education selection failed');
+                    await page.waitForFunction(()=>document.querySelector('#education-map')?.data?.some(t=>t.type==='choropleth'&&t.locations?.length===36),{},{timeout:30000});
+                    await page.locator('#education-map-compare').selectOption('Kerala');
+                    assert((await page.locator('#geo-state-compare').innerText()).includes('KERALA'),'State comparison failed');
                   }
                   if(name==='Healthcare'){
                     await page.locator('#ref-status').selectOption('Claim checked');
