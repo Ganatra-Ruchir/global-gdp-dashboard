@@ -11,6 +11,12 @@ function rows(){return A.rank(data,$('metric').value,$('search').value,$('order'
 function bar(r,key,max){const v=r[key];return `<div class="bar-row"><span title="${esc(r.country)}">${esc(r.country)}</span><div class="bar-track"><div class="bar-fill ${v<0?'negative':''}" style="width:${max?Math.abs(v)/max*100:0}%"></div></div><strong>${fmt(v,key)}</strong></div>`;}
 function viewURL(){const url=new URL(location.href);url.searchParams.set('metric',$('metric').value);url.searchParams.set('q',$('search').value);url.searchParams.set('order',$('order').value);url.searchParams.set('compare',[...selected].join(','));return url.href;}
 function render(){const filtered=rows(),key=$('metric').value,values=filtered.map(r=>r[key]),total=data.reduce((s,r)=>s+(r.gdp||0),0),sum=filtered.reduce((s,r)=>s+(r.gdp||0),0);
+const leaders = filtered.filter(r=>r.gdp>0).sort((a,b)=>b.gdp-a.gdp).slice(0,3);
+const shares = leaders.map(r=>({name:r.country, value:r.gdp}));
+const rest = sum-leaders.reduce((n,r)=>n+r.gdp,0);
+if (rest>0.01) shares.push({name:'Other economies', value:rest});
+const palette=['#224f72','#407e96','#bc7730','#989faa'];
+$('concentration').innerHTML = sum>0 ? '<div class="share-strip" aria-hidden="true">'+shares.map((r,i)=>'<span style="background:'+palette[i]+';width:'+100*r.value/sum+'%"></span>').join('')+'</div><ul class="share-list">'+shares.map((r,i)=>'<li><i style="background:'+palette[i]+'"></i>'+esc(r.name)+' <strong>'+fmt(100*r.value/sum,'share')+'</strong></li>').join('')+'</ul>' : 'No GDP values in this selection.';
 $('status').textContent=`${filtered.length} of ${data.length} economies · ${labels[key]} · ${$('order').value==='asc'?'ascending':'descending'}`;
 $('metrics').innerHTML=[['Economies in view',filtered.length],['Median '+labels[key],fmt(A.median(values),key)],['GDP in view',fmt(sum,'gdp')],['Share of dataset GDP',fmt(total?sum/total*100:null,'share')]].map(([label,value])=>`<div class="metric"><strong>${value}</strong><span>${label}</span></div>`).join('');
 const top=filtered.slice(0,10),max=Math.max(0,...top.map(r=>Math.abs(r[key])));$('ranking').innerHTML=top.map(r=>bar(r,key,max)).join('')||'<p class="empty">No countries match. Try a shorter search.</p>';$('rankLabel').textContent=$('order').value==='asc'?'Lowest 10':'Highest 10';
