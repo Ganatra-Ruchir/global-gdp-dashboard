@@ -57,9 +57,10 @@ jobs:
                     assert(direct,'Live World Bank API failed');
                   }
                   if(name==='AQI'){
+                    assert((await page.locator('#cpcb-kpis').innerText()).includes('699/699'),'Full date coverage mismatch');
                     await page.locator('#cpcb-from').fill('2026-01-01');await page.locator('#cpcb-from').dispatchEvent('change');
                     await page.locator('#cpcb-to').fill('2026-11-30');await page.locator('#cpcb-to').dispatchEvent('change');
-                    assert((await page.locator('#cpcb-kpis').innerText()).includes('331/334'),'AQI snapshot coverage mismatch');
+                    assert((await page.locator('#cpcb-kpis').innerText()).includes('334/334'),'AQI snapshot coverage mismatch');
                     await page.locator('#station-select').selectOption({index:2});
                   }
                   if(name==='Education'){
