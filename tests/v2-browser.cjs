@@ -17,4 +17,31 @@ await p.locator('#clearCompare').click();await p.reload();assert.equal(await p.l
 await p.evaluate(()=>{history.replaceState=()=>{throw Error('rate limited');};navigator.clipboard.writeText=async text=>{window.copiedView=text;};});await p.locator('#search').fill('India');await p.locator('#share').click();assert.equal(new URL(await p.evaluate(()=>window.copiedView)).searchParams.get('q'),'India');
 
 assert.deepEqual(errors,[],'Unexpected page errors');await p.setViewportSize({width:390,height:844});await p.waitForTimeout(200);assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,'Mobile horizontal overflow');console.log('V2 workflow, exports, reload behavior and mobile checks passed.');
+
+ // Deterministic WDI fixture: preserve missing years, explicit nulls, and genuine zeros.
+ const wdi=await browser.newContext({viewport:{width:1440,height:1080},reducedMotion:'reduce'});
+ const wp=await wdi.newPage();const wdiErrors=[];wp.on('pageerror',e=>wdiErrors.push(e.message));
+ await wp.route(/cdn\.jsdelivr\.net\/npm\/plotly/,r=>r.fulfill({contentType:'application/javascript',body:"window.Plotly={react:async(el,traces)=>{el.data=traces;el.on=()=>{};el.removeAllListeners=()=>{};},relayout:async()=>{}};"}));
+ await wp.route('https://api.worldbank.org/v2/**',async r=>{
+   const u=new URL(r.request().url());let data;
+   if(u.pathname==='/v2/country') data=[{id:'IND',region:{id:'SAS',value:'South Asia'},latitude:'28.61',longitude:'77.21'},{id:'CHN',region:{id:'EAS',value:'East Asia'},latitude:'39.90',longitude:'116.41'}];
+   else if(u.pathname.includes('/country/all/'))data=[{countryiso3code:'IND',country:{value:'India'},value:100},{countryiso3code:'CHN',country:{value:'China'},value:200}];
+   else data=[{date:'2025',value:20},{date:'2023',value:null},{date:'2022',value:0},{date:'2020',value:10}];
+   await r.fulfill({contentType:'application/json',body:JSON.stringify([{},data])});
+ });
+ try{
+   await wp.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
+   await wp.waitForFunction(()=>document.querySelector('#world-trend').data?.length===2);
+   const series=await wp.locator('#world-trend').evaluate(el=>el.data);
+   for(const trace of series){
+     assert.equal(trace.connectgaps,false,'Do not connect missing values');
+     assert.deepEqual(trace.x,Array.from({length:36},(_,i)=>1990+i),'Every year must have its own position');
+     assert.equal(trace.y[2021-1990],null,'Absent year is a gap');
+     assert.equal(trace.y[2023-1990],null,'Explicit null remains missing');
+     assert.equal(trace.y[2022-1990],0,'Real zero remains zero');
+     assert.equal(trace.y[2025-1990],20,'Observed value retained');
+   }
+   assert.deepEqual(wdiErrors,[],'No WDI interface errors');
+ }finally{await wdi.close();}
+ console.log('WDI historical gaps regression passed.');
 }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}})().catch(e=>{console.error(e);process.exitCode=1;});
