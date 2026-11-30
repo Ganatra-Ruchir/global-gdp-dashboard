@@ -1,0 +1,85 @@
+name: Public dashboard browser QA
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/public-dashboard-qa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - name: Install browser test runner
+        run: |
+          mkdir -p /tmp/dashboard-qa
+          cd /tmp/dashboard-qa
+          npm install --no-save --package-lock=false playwright@1.51.1
+          npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Test public sites
+        working-directory: /tmp/dashboard-qa
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          node <<'JS'
+          const { chromium, firefox, webkit } = require('playwright');
+          const assert = require('node:assert/strict');
+          const engines={chromium,firefox,webkit};
+          const targets=[
+            ['GDP','https://global-gdp-dashboard-nine.vercel.app/','#wdi-map'],
+            ['AQI','https://delhi-aqi-analysis-2021-2024.vercel.app/','#cpcb-trend'],
+            ['Education','https://india-education-gap-analysis.vercel.app/','#education-map'],
+            ['Healthcare','https://ai-predictive-healthcare-dashboard.vercel.app/','#citation-audit']
+          ];
+          (async()=>{
+            const browser=await engines[process.env.BROWSER].launch();
+            const failures=[];
+            for(const [name,url,selector] of targets){
+              for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+                const page=await browser.newPage({viewport, reducedMotion:'reduce'});
+                const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+                try{
+                  const start=Date.now();
+                  const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
+                  assert(response.ok(),'HTTP '+response.status());
+                  await page.locator(selector).waitFor({state:'visible',timeout:30000});
+                  if(name==='GDP'){
+                    await page.waitForFunction(()=>document.querySelector('#wdi-status')?.textContent.includes('numeric observations'),{},{timeout:45000});
+                    const direct=await page.evaluate(async()=>{
+                      const r=await fetch('https://api.worldbank.org/v2/country/IND/indicator/NY.GDP.MKTP.CD?date=2025&format=json');
+                      const j=await r.json();return r.ok&&Number.isFinite(j[1]?.[0]?.value);
+                    });
+                    assert(direct,'Live World Bank API failed');
+                  }
+                  if(name==='AQI'){
+                    await page.locator('#cpcb-from').fill('2026-01-01');await page.locator('#cpcb-from').dispatchEvent('change');
+                    await page.locator('#cpcb-to').fill('2026-11-30');await page.locator('#cpcb-to').dispatchEvent('change');
+                    assert((await page.locator('#cpcb-kpis').innerText()).includes('331/334'),'AQI snapshot coverage mismatch');
+                    await page.locator('#station-select').selectOption({index:2});
+                  }
+                  if(name==='Education'){
+                    await page.locator('#education-map-state').selectOption('Gujarat');
+                    await page.locator('#education-map-metric').selectOption('dropout');
+                    assert((await page.locator('#education-map-detail').innerText()).includes('Gujarat'),'Education selection failed');
+                  }
+                  if(name==='Healthcare'){
+                    await page.locator('#ref-status').selectOption('Claim checked');
+                    assert((await page.locator('#ref-result').innerText()).includes('3 of 53'),'Citation filter failed');
+                  }
+                  const metrics=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,domMs:performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd,loadMs:performance.getEntriesByType('navigation')[0]?.loadEventEnd}));
+                  console.log(JSON.stringify({name,viewport,elapsed:Date.now()-start,metrics,errors}));
+                  assert(metrics.width<=metrics.viewport+2,'Horizontal page overflow');
+                  assert.equal(errors.length,0,'Uncaught page errors: '+errors.join('; '));
+                }catch(e){failures.push(name+' '+viewport.width+': '+e.message);console.error(failures.at(-1));}
+                finally{await page.close();}
+              }
+            }
+            await browser.close();
+            if(failures.length)throw new Error(failures.join('\n'));
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
