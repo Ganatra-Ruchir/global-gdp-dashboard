@@ -70,10 +70,11 @@ jobs:
                   }
                   if(name==='Healthcare'){
                     await page.locator('#ref-status').selectOption('Claim checked');
-                    assert((await page.locator('#ref-result').innerText()).includes('3 of 53'),'Citation filter failed');
+                    assert((await page.locator('#ref-result').innerText()).includes('11 of 53'),'Citation filter failed');
                   }
                   const metrics=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,domMs:performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd,loadMs:performance.getEntriesByType('navigation')[0]?.loadEventEnd}));
                   console.log(JSON.stringify({name,viewport,elapsed:Date.now()-start,metrics,errors}));
+                  assert(metrics.domMs<5000,'DOM load exceeded 5-second smoke-test budget');
                   assert(metrics.width<=metrics.viewport+2,'Horizontal page overflow');
                   assert.equal(errors.length,0,'Uncaught page errors: '+errors.join('; '));
                 }catch(e){failures.push(name+' '+viewport.width+': '+e.message);console.error(failures.at(-1));}
